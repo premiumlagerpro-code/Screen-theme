@@ -1,5 +1,8 @@
 package com.example.mazdamfd
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
 /**
  * One row on the MFD. [pid] is the standard OBD-II mode 01 PID (hex string, e.g. "05").
  * A null [pid] means the car publishes no such reading, so the row always shows "---".
@@ -60,16 +63,19 @@ object Gauges {
 
 /** ELM327 client. Works over any [ObdTransport] (classic Bluetooth or Bluetooth LE). */
 class ObdClient(private val transport: ObdTransport) {
+    /** One command at a time: the gauge loop and the diagnostic page share the adapter. */
+    private val lock = Mutex()
+    private suspend fun request(cmd: String, timeoutMs: Long = 2500) = lock.withLock { transport.request(cmd, timeoutMs) }
 
     suspend fun connect() {
         transport.open()
         // reset, echo off, linefeeds off, spaces off, headers off, auto protocol
-        transport.request("ATZ", 4000)
+        request("ATZ", 4000)
         for (cmd in listOf("ATE0", "ATL0", "ATS0", "ATH0", "ATSP0")) {
-            transport.request(cmd)
+            request(cmd)
         }
         // warm up protocol detection (Mazda 6 GG uses ISO 15765-4 CAN 11bit/500k)
-        transport.request("0100", 8000)
+        request("0100", 8000)
     }
 
     fun close() = transport.close()
@@ -77,8 +83,30 @@ class ObdClient(private val transport: ObdTransport) {
     /** Returns the decoded value for this gauge, or null if the car doesn't support it. */
     suspend fun read(g: GaugeDef): Float? {
         val pid = g.pid ?: return null
-        val bytes = parse(transport.request("01$pid"), pid) ?: return null
+        val bytes = parse(request("01$pid"), pid) ?: return null
         return g.decode(bytes)
+    }
+
+    /** Check engine light state and number of stored codes (PID 01 01), or null if unanswered. */
+    suspend fun milStatus(): Pair<Boolean, Int>? {
+        val b = parse(request("0101"), "01") ?: return null
+        val a = b.getOrNull(0) ?: return null
+        return (a and 0x80 != 0) to (a and 0x7F)
+    }
+
+    /**
+     * Reads trouble codes. [mode] "03" = stored (confirmed), "07" = pending, "0A" = permanent.
+     * Returns codes like "P0301"; empty if none; null if the car doesn't answer that mode.
+     */
+    suspend fun readDtcs(mode: String): List<String>? {
+        val reply = request(mode, 6000)
+        return Dtc.parseReply(reply, mode)
+    }
+
+    /** Mode 04: clears stored codes, freeze frame and readiness monitors, and turns the check engine light off. */
+    suspend fun clearDtcs(): Boolean {
+        val reply = request("04", 6000).replace("\r", "").replace("\n", "").replace(" ", "").uppercase()
+        return reply.contains("44")
     }
 
     /** Extracts data bytes from a reply like "410C1AF8" (spaces off). */

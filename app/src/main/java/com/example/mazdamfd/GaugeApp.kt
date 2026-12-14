@@ -10,7 +10,9 @@ import android.bluetooth.le.ScanResult
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,6 +31,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 
+private enum class GaugePage { GAUGES, CUSTOMIZE, DIAG }
+
 private data class Pick(val device: BluetoothDevice, val ble: Boolean)
 
 private fun neededPermissions(): Array<String> =
@@ -44,11 +48,11 @@ private fun Context.hasPermissions() = neededPermissions().all {
 /**
  * The whole gauge app (MFD rows, buttons and the adapter picker) as one composable,
  * so it can run full screen in MainActivity or inside the launcher's top right panel.
- * Customize Gauges is left to the caller via [onCustomize], so the launcher can show it full screen.
+ * Customize Gauges and OBD DIAG open as pages inside the same area, and BACK returns to the gauges.
  */
 @SuppressLint("MissingPermission")
 @Composable
-fun GaugeApp(vm: MfdViewModel, onCustomize: () -> Unit) {
+fun GaugeApp(vm: MfdViewModel) {
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     var showPicker by remember { mutableStateOf(false) }
@@ -107,23 +111,35 @@ fun GaugeApp(vm: MfdViewModel, onCustomize: () -> Unit) {
         }
     }
 
-    MfdScreen(
-        state = state,
-        onDisp = { vm.startDemo() },
-        onReturn = { vm.disconnect() },
-        onMenu = { onMenu() },
-        onCustomize = onCustomize,
-        onMode = { vm.toggleUnits() },
-    )
+    var page by rememberSaveable { mutableStateOf(GaugePage.GAUGES) }
+    BackHandler(enabled = page != GaugePage.GAUGES) { page = GaugePage.GAUGES }
+
+    when (page) {
+        GaugePage.GAUGES -> MfdScreen(
+            state = state,
+            onDisp = { vm.startDemo() },
+            onReturn = { vm.disconnect() },
+            onMenu = { onMenu() },
+            onCustomize = { page = GaugePage.CUSTOMIZE },
+            onDiag = { page = GaugePage.DIAG },
+            onMode = { vm.toggleUnits() },
+        )
+        GaugePage.CUSTOMIZE -> CustomizeScreen(
+            hidden = state.hidden,
+            onToggle = { label, visible -> vm.setGaugeVisible(label, visible) },
+            onBack = { page = GaugePage.GAUGES },
+        )
+        GaugePage.DIAG -> DiagScreen(vm, onBack = { page = GaugePage.GAUGES })
+    }
 
     if (showPicker) {
         Dialog(onDismissRequest = { stopScan(); showPicker = false }) {
-            Column(Modifier.background(Color(0xFF1A1A1A)).padding(16.dp)) {
-                Text("Pick your OBD-II adapter", color = Color.White, fontSize = 16.sp)
+            Column(Modifier.background(Bg).padding(16.dp)) {
+                Text("Pick your OBD-II adapter", color = Ink, fontSize = 16.sp)
                 Spacer(Modifier.height(8.dp))
                 Text(
                     if (scanning) "Scanning for BLE adapters..." else "Scan for BLE adapter (vLinker, Vgate iCar)",
-                    color = Color(0xFFE5141C),
+                    color = Red,
                     fontSize = 14.sp,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -140,7 +156,7 @@ fun GaugeApp(vm: MfdViewModel, onCustomize: () -> Unit) {
                     items(found + paired) { p ->
                         Text(
                             "${if (p.ble) "BLE  " else "BT   "}${p.device.name ?: "Unknown"}  ${p.device.address}",
-                            color = Color.White,
+                            color = Ink,
                             fontSize = 14.sp,
                             modifier = Modifier
                                 .fillMaxWidth()

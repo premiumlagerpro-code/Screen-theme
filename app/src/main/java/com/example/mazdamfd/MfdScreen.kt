@@ -33,9 +33,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal val Red = Color(0xFFE5141C)
-internal val Line = Color(0xFFD8D8D8)
-internal val Ink = Color.White
+/** Accent for bars and highlights, from the active color scheme (name kept from the red version). */
+internal val Red: Color get() = Schemes.current.accent
+internal val Line: Color get() = Schemes.current.line
+internal val Ink: Color get() = Schemes.current.ink
+internal val Bg: Color get() = Schemes.current.bg
 
 /** Loads assets/fonts/supermolot.ttf (or .otf). Falls back to the system sans font if the file is missing. */
 @Composable
@@ -58,13 +60,14 @@ fun MfdScreen(
     onReturn: () -> Unit,
     onMenu: () -> Unit,
     onCustomize: () -> Unit,
+    onDiag: () -> Unit,
     onMode: () -> Unit,
 ) {
     val font = rememberMfdFont()
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(Bg)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
         // Rows keep the size they have with MAX_GAUGES gauges; fewer gauges stack at the top, blank space below.
@@ -92,6 +95,7 @@ fun MfdScreen(
             MfdButton("DISCONNECT", onReturn)
             MfdButton("CONNECT", onMenu)
             MfdButton("CUSTOMIZE", onCustomize)
+            MfdButton("OBD DIAG", onDiag)
             MfdButton(if (state.fahrenheit) "°F" else "°C", onMode)
             Text(
                 state.status,
@@ -109,13 +113,13 @@ fun MfdScreen(
 internal fun MfdButton(text: String, onClick: () -> Unit) {
     Box(
         Modifier
-            .background(Color(0xFF2A2A2A))
-            .border(1.dp, Color(0xFF555555), RoundedCornerShape(4.dp))
+            .background(Schemes.current.chipBg)
+            .border(1.dp, Schemes.current.chipLine, RoundedCornerShape(4.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = Color(0xFFBBBBBB), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(text, color = Schemes.current.chipFg, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -152,7 +156,7 @@ private fun GaugeRow(g: GaugeDef, value: Float?, fahrenheit: Boolean, font: Font
             Modifier
                 .weight(0.43f)
                 .fillMaxHeight()
-                .background(Color.Black)
+                .background(Bg)
                 .border(2.dp, Line),
         ) {
             Canvas(Modifier.fillMaxSize().padding(3.dp)) {
@@ -193,7 +197,7 @@ private fun Cell(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
     Box(
         modifier
             .fillMaxHeight()
-            .background(Color.Black)
+            .background(Bg)
             .border(2.dp, Line),
         contentAlignment = Alignment.CenterStart,
         content = content,

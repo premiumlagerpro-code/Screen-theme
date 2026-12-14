@@ -32,8 +32,8 @@ fun CustomizeScreen(
     message?.let { text ->
         // same look as the adapter picker that opens from CONNECT
         Dialog(onDismissRequest = { message = null }) {
-            Column(Modifier.background(Color(0xFF1A1A1A)).padding(16.dp)) {
-                Text(text, color = Color.White, fontSize = 16.sp)
+            Column(Modifier.background(Bg).padding(16.dp)) {
+                Text(text, color = Ink, fontSize = 16.sp)
                 Text(
                     "OK",
                     color = Red,
@@ -50,7 +50,7 @@ fun CustomizeScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(Bg)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -98,7 +98,7 @@ fun CustomizeScreen(
                     Box(
                         Modifier
                             .size(26.dp)
-                            .background(if (checked) Red else Color.Black)
+                            .background(if (checked) Red else Bg)
                             .border(2.dp, Line),
                     ) {
                         if (checked) {

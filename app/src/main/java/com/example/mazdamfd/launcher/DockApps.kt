@@ -4,15 +4,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ResolveInfo
 
-/** The red dock icons, left to right. ALL_APPS opens the launcher's own app menu. */
+/** The red app icons of the dock, left to right after EXIT THEME. ALL_APPS opens the launcher's own app menu. */
 enum class DockSlot(val label: String, val packages: List<String>, val keywords: List<String>) {
     MAPS("Google Maps", listOf(MAPS_PACKAGE), listOf("maps", "navigation", "navi")),
-    BLUETOOTH(
-        "Bluetooth",
-        // common head unit Bluetooth apps (FYT/SYU, MTCD/MTCE, TopWay, TS10/TS18 and similar)
+    PHONE(
+        "Phone",
+        // the head unit's Bluetooth phone app (FYT/SYU, MTCD/MTCE, TopWay, TS10/TS18 and similar)
         listOf("com.syu.bt", "com.microntek.bluetooth", "com.android.bluetooth.phone", "com.ts.bt",
-            "com.zxw.bluetooth", "com.zjinnova.bt", "com.tw.bt"),
-        listOf("bluetooth", "bt music", "bt phone", "bt"),
+            "com.zxw.bluetooth", "com.zjinnova.bt", "com.tw.bt", "com.android.dialer"),
+        listOf("bluetooth", "bt phone", "phone", "bt"),
     ),
     ALL_APPS("All apps", emptyList(), emptyList()),
     THEME(

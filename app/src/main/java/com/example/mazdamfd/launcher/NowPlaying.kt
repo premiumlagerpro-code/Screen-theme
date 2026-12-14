@@ -120,9 +120,22 @@ class MediaWatcher(private val context: Context) {
     fun openApp() {
         val i = controller?.sessionActivity
         if (i != null) { runCatching { i.send() }; return }
-        val launch = controller?.packageName?.let { context.packageManager.getLaunchIntentForPackage(it) }
-            ?: Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)
+        val pm = context.packageManager
+        val default = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)
+        val launch = controller?.packageName?.let { pm.getLaunchIntentForPackage(it) }
+            ?: default.takeIf { it.resolveActivity(pm) != null }
+            ?: MUSIC_APPS.firstNotNullOfOrNull { pm.getLaunchIntentForPackage(it) }
+            ?: return
         runCatching { context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    companion object {
+        /** Head unit and popular music players, tried when Android has no default music app set. */
+        val MUSIC_APPS = listOf(
+            "com.syu.music", "com.microntek.music", "com.ts.music", "com.android.music", "com.tw.music",
+            "com.spotify.music", "com.google.android.apps.youtube.music", "com.maxmpz.audioplayer",
+            "com.deezer.android.app", "com.google.android.music",
+        )
     }
 
     fun openAccessSettings() {

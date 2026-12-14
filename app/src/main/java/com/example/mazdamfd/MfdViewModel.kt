@@ -22,7 +22,20 @@ data class MfdState(
     val hidden: Set<String> = emptySet(),
 )
 
+/** OBD DIAG page state. */
+data class DiagState(
+    val busy: Boolean = false,
+    val scanned: Boolean = false,
+    val codes: List<DtcEntry> = emptyList(),
+    /** Check engine light on/off as the ECU reports it; null if unknown. */
+    val milOn: Boolean? = null,
+    val message: String? = null,
+)
+
 class MfdViewModel(app: Application) : AndroidViewModel(app) {
+    private val _diag = MutableStateFlow(DiagState())
+    val diag: StateFlow<DiagState> = _diag
+
     private val prefs = app.getSharedPreferences("mfd", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(
         MfdState(hidden = loadHidden())
@@ -90,6 +103,71 @@ class MfdViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 c.close()
             }
+        }
+    }
+
+    /** Reads stored, pending and permanent trouble codes. In DEMO mode shows example codes. */
+    fun scanCodes() {
+        if (_diag.value.busy) return
+        val c = client
+        if (c == null) {
+            if (_state.value.demo) {
+                _diag.value = DiagState(busy = true, message = "Scanning (demo)...")
+                viewModelScope.launch {
+                    delay(1200)
+                    _diag.value = DiagState(
+                        scanned = true, milOn = true,
+                        codes = listOf(DtcEntry("P0420", DtcKind.STORED), DtcEntry("P0171", DtcKind.STORED),
+                            DtcEntry("P0301", DtcKind.PENDING)),
+                        message = "DEMO: example codes, not from your car",
+                    )
+                }
+            } else {
+                _diag.value = DiagState(message = "Not connected. Go BACK and tap CONNECT first.")
+            }
+            return
+        }
+        _diag.value = _diag.value.copy(busy = true, message = "Scanning...")
+        viewModelScope.launch {
+            try {
+                val mil = c.milStatus()
+                val found = mutableListOf<DtcEntry>()
+                var answered = false
+                for ((mode, kind) in listOf("03" to DtcKind.STORED, "07" to DtcKind.PENDING, "0A" to DtcKind.PERMANENT)) {
+                    val list = c.readDtcs(mode) ?: continue
+                    answered = true
+                    list.forEach { code -> if (found.none { it.code == code }) found += DtcEntry(code, kind) }
+                }
+                _diag.value = DiagState(
+                    scanned = true, milOn = mil?.first, codes = found,
+                    message = when {
+                        !answered -> "The car did not answer the code request. Ignition on and try again."
+                        found.isEmpty() -> "No trouble codes found"
+                        else -> "${found.size} code${if (found.size == 1) "" else "s"} found. Tap a code to look it up."
+                    },
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _diag.value = DiagState(message = "Scan failed: ${e.message ?: "adapter not responding"}")
+            }
+        }
+    }
+
+    /** Mode 04: clears the codes and turns the check engine light off (engine off, ignition on). */
+    fun clearCodes() {
+        if (_diag.value.busy) return
+        val c = client
+        if (c == null) {
+            _diag.value = if (_state.value.demo) DiagState(scanned = true, milOn = false, message = "DEMO: codes cleared")
+            else DiagState(message = "Not connected. Go BACK and tap CONNECT first.")
+            return
+        }
+        _diag.value = _diag.value.copy(busy = true, message = "Clearing codes...")
+        viewModelScope.launch {
+            val ok = runCatching { c.clearDtcs() }.getOrDefault(false)
+            if (ok) { _diag.value = DiagState(message = "Codes cleared. Scanning again..."); scanCodes() }
+            else _diag.value = _diag.value.copy(busy = false, message = "The car refused to clear codes. Turn the engine off, ignition on, and retry.")
         }
     }
 
